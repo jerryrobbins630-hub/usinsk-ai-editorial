@@ -3,10 +3,12 @@ on:
   push:
     paths:
       - 'dispatcher/**'
+      - 'dispatcher-v2/**'
       - '.github/workflows/dispatcher.yml'
   pull_request:
     paths:
       - 'dispatcher/**'
+      - 'dispatcher-v2/**'
       - '.github/workflows/dispatcher.yml'
   workflow_dispatch:
 permissions:
@@ -18,4 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Run isolated standard-library tests
-        run: python3 -m unittest discover -s dispatcher -p 'test_*.py' -v
+        run: |
+          python3 -m unittest discover -s dispatcher -p 'test_*.py' -v
+          python3 -m unittest discover -s dispatcher-v2 -p 'test_*.py' -v

@@ -41,7 +41,16 @@ class Tests(unittest.TestCase):
         r.return_value={'models':[{'name':'qwen3-8k:latest','size':100,'remote_host':'example.com'}]}
         with self.assertRaises(d.Blocked):d.local_model()
     def test_opencode_fail_closed(self):
-        with self.assertRaises(d.Blocked):d.execute('OpenClaude')
+        with tempfile.TemporaryDirectory() as t:
+            with patch.object(d.Path,'home',return_value=Path(t)), patch.object(d,'ROOT',Path(t)):
+                with self.assertRaises(d.Blocked):d.execute('OpenClaude')
+    def test_opencode_existing_report(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t); (root/'reports').mkdir(); (root/'reports'/'INT-203.md').write_bytes(b'test report')
+            with patch.object(d.Path,'home',return_value=root), patch.object(d,'ROOT',root):
+                status,facts,note=d.execute('OpenClaude')
+                self.assertEqual(status,'EVIDENCE_FOUND')
+                self.assertEqual(facts['report_sha256'],d.sha(b'test report'))
     def test_github_token_host(self):
         with self.assertRaises(d.Blocked):d.request('https://example.com',token='secret')
     def test_model_host(self):

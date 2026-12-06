@@ -24,6 +24,7 @@ def main():
         return subprocess.call([sys.executable,str(root/'dispatcher.py')])
     print('Task installed: '+TASK,flush=True)
     print('First queue check is running. Future checks every 15 minutes while logged in.',flush=True)
+    # Immediate check uses the same user's existing GitHub credentials.
     result=subprocess.call([sys.executable,str(root/'dispatcher.py'),'--once'])
     print('Log directory: '+str(root),flush=True)
     return result

@@ -65,12 +65,14 @@ class Tests(unittest.TestCase):
                 self.assertGreater(facts['report_redactions'],0)
     def test_safe_report_redacts_common_secrets(self):
         token='ghp_'+'B'*30
-        raw='GH_TOKEN='+token+'\napi_key=very-secret-value\ntoken=generic-token-value\nAuthorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789'
+        raw='GH_TOKEN='+token+'\napi_key=very-secret-value\ntoken=generic-token-value\nAuthorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789\n{"refresh_token":"json-secret-value"}\nhttps://editor:pass123@localhost:8765/api'
         safe,count,truncated=d.safe_report(raw)
         self.assertNotIn(token,safe)
         self.assertNotIn('very-secret-value',safe)
         self.assertNotIn('abcdefghijklmnopqrstuvwxyz0123456789',safe)
-        self.assertGreaterEqual(count,3)
+        self.assertNotIn('json-secret-value',safe)
+        self.assertNotIn('pass123',safe)
+        self.assertGreaterEqual(count,5)
         self.assertFalse(truncated)
     def test_tick_posts_report_text(self):
         def report(a,issue):

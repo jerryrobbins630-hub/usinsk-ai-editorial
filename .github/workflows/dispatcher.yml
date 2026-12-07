@@ -19,7 +19,34 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Run isolated standard-library tests
+      - name: Run isolated standard-library tests and validate package
         run: |
           python3 -m unittest discover -s dispatcher -p 'test_*.py' -v
           python3 -m unittest discover -s dispatcher-v2 -p 'test_*.py' -v
+          python3 -m py_compile dispatcher-v2/dispatcher.py dispatcher-v2/install.py
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          root = Path('dispatcher-v2')
+          files = ('dispatcher.py', 'install.py', 'test_dispatcher.py', 'README.txt',
+                   'START.cmd', 'STOP.cmd', 'UPDATE.cmd')
+          archive = Path('INT205_DISPATCHER_REPORT_FIX.zip')
+          with ZipFile(archive, 'w', ZIP_DEFLATED) as z:
+              for name in files:
+                  path = root / name
+                  if not path.is_file():
+                      raise SystemExit(f'Missing package file: {path}')
+                  z.write(path, arcname=name)
+          with ZipFile(archive) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f'Corrupt ZIP member: {bad}')
+          print(f'Package OK: {archive} ({archive.stat().st_size} bytes)')
+          PY
+      - name: Upload tested Windows update package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: INT205_DISPATCHER_REPORT_FIX
+          path: INT205_DISPATCHER_REPORT_FIX.zip
+          if-no-files-found: error
+          retention-days: 30

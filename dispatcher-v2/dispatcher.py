@@ -23,6 +23,32 @@ CABINET = Path(r'C:\usinsk_ai_editorial_mvp')
 MODELS = ('qwen3-8k:latest', 'qwen3:4b-instruct-2507-q4_K_M', 'qwen3:8b')
 ROUTES = {1: 'Qwen', 2: 'VS Code', 3: 'OpenClaude'}
 MARK = 'int205-local-v2'
+MAX_REPORT_CHARS = 42000
+SECRET_PATTERNS = (
+    (re.compile(r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----', re.S), '[REDACTED PRIVATE KEY]'),
+    (re.compile(r'\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{15,})\b'), '[REDACTED TOKEN]'),
+    (re.compile(r'\bAKIA[0-9A-Z]{16}\b'), '[REDACTED AWS KEY]'),
+    (re.compile(r'\bAIza[0-9A-Za-z_-]{30,}\b'), '[REDACTED API KEY]'),
+    (re.compile(r'\bsk-(?:live|test)-[A-Za-z0-9]{12,}\b|\bsk-[A-Za-z0-9_-]{20,}\b'), '[REDACTED API KEY]'),
+    (re.compile(r'(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{12,}'), 'Bearer [REDACTED]'),
+    (re.compile(r'''(?im)(\b(?:authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|gh[_-]?token|aws_secret_access_key)\b\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)'''), r'\1[REDACTED]'),
+)
+
+def safe_report(value):
+    if not isinstance(value, str):
+        raise Blocked('REPORT_NOT_TEXT')
+    text = value.replace('\x00', '')
+    redactions = 0
+    for pattern, replacement in SECRET_PATTERNS:
+        text, count = pattern.subn(replacement, text)
+        redactions += count
+    # Prevent model/file content from forging the dispatcher's hidden idempotency marker.
+    text = text.replace('<!--', '&lt;!--').replace('-->', '--&gt;').replace(MARK, '[dispatcher-marker]')
+    truncated = len(text) > MAX_REPORT_CHARS
+    if truncated:
+        text = text[:MAX_REPORT_CHARS] + '\n\n[Отчёт сокращён до безопасного лимита передачи. Полная версия сохранена локально.]'
+    return text, redactions, truncated
+
 class Blocked(Exception): pass
 class Retry(Exception): pass
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -201,17 +227,35 @@ def qwen_probe(issue=None):
     root=ROOT/'reports';root.mkdir(parents=True,exist_ok=True)
     raw=answer.encode('utf-8'); f=root/f"issue-{issue['number']}-Qwen.txt"
     tmp=f.with_suffix('.tmp');tmp.write_bytes(raw);tmp.replace(f)
-    facts.update({'model':model,'model_response_sha256':sha(raw),'response_bytes':len(raw),'local_report':f.name})
-    # Model output stays local. Return only deterministic evidence, not unreviewed prose.
-    return 'PARTIAL', facts, 'Qwen через локальный Ollama получила текст поручения из GitHub и сформировала ответ. Полная проверка кода и приёмка не выполнены.'
+    safe, redactions, truncated = safe_report(answer)
+    facts.update({'model':model,'model_response_sha256':sha(raw),'response_bytes':len(raw),
+                  'local_report':f.name,'report_chars':len(safe),
+                  'report_redactions':redactions,'report_truncated':truncated,
+                  'report_text':safe})
+    note = 'Qwen через локальный Ollama получила поручение и сформировала ответ; текст отчёта возвращается в issue. Полная проверка кода и приёмка не выполнены.'
+    if redactions: note += ' Возможные секреты замаскированы перед отправкой.'
+    if truncated: note += ' Отчёт сокращён; полная версия остаётся локально.'
+    return 'PARTIAL', facts, note
 
 def opencode_evidence():
-    # Existing INT-203 result can be acknowledged automatically, not silently re-run.
+    # Existing INT-203 result can be returned, but the dispatcher does not launch OpenCode.
     candidates=(Path.home()/'Documents'/'Проект по умолчанию'/'INT-203.md', ROOT/'reports'/'INT-203.md')
     for f in candidates:
         if f.is_file() and not f.is_symlink() and f.stat().st_size<=2_000_000:
             raw=f.read_bytes()
-            if raw.strip(): return 'EVIDENCE_FOUND', {'report_sha256':sha(raw),'report_bytes':len(raw),'report_name':f.name}, 'Найден локальный отчёт INT-203. Содержание не отправлено: требуется проверка секретов и приёмка. Автоматический запуск OpenCode ещё не подтверждён.'
+            if not raw.strip(): continue
+            try:
+                report = raw.decode('utf-8-sig')
+            except UnicodeDecodeError:
+                raise Blocked('REPORT_NOT_UTF8') from None
+            safe, redactions, truncated = safe_report(report)
+            facts = {'report_sha256':sha(raw),'report_bytes':len(raw),'report_name':f.name,
+                     'report_chars':len(safe),'report_redactions':redactions,
+                     'report_truncated':truncated,'report_text':safe}
+            note = 'Найден локальный отчёт INT-203; содержимое возвращается в issue после маскирования известных форматов секретов. Автоматический запуск OpenCode всё ещё не подтверждён.'
+            if redactions: note += ' Возможные секреты замаскированы.'
+            if truncated: note += ' Отчёт сокращён; полная версия остаётся локально.'
+            return 'EVIDENCE_FOUND', facts, note
     raise Blocked('OPENCODE_FREE_ADAPTER_NOT_VERIFIED')
 
 def execute(a, issue=None):
@@ -237,7 +281,11 @@ def tick(db,api,runner=execute,clock=time.time):
             save(db,n,'running',attempts)
             try:
                 status,facts,note=runner(a,issue)
+                facts = dict(facts)
+                report_text = facts.pop('report_text', None)
                 message=f'{status}: {note}\n\n'+json.dumps(facts,ensure_ascii=False,sort_keys=True)
+                if report_text:
+                    message += '\n\n---\n\n### Локальный отчёт\n\n' + report_text
             except (Blocked,Retry) as e:
                 message='BLOCKED: '+str(e)
                 if attempts<3 and str(e)!='OPENCODE_FREE_ADAPTER_NOT_VERIFIED':

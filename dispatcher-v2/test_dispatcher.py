@@ -65,7 +65,7 @@ class Tests(unittest.TestCase):
                 self.assertGreater(facts['report_redactions'],0)
     def test_safe_report_redacts_common_secrets(self):
         token='ghp_'+'B'*30
-        raw='GH_TOKEN='+token+'\napi_key=very-secret-value\nAuthorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789'
+        raw='GH_TOKEN='+token+'\napi_key=very-secret-value\ntoken=generic-token-value\nAuthorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789'
         safe,count,truncated=d.safe_report(raw)
         self.assertNotIn(token,safe)
         self.assertNotIn('very-secret-value',safe)

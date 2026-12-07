@@ -27,11 +27,13 @@ MAX_REPORT_CHARS = 42000
 SECRET_PATTERNS = (
     (re.compile(r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----', re.S), '[REDACTED PRIVATE KEY]'),
     (re.compile(r'\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{15,})\b'), '[REDACTED TOKEN]'),
-    (re.compile(r'\bAKIA[0-9A-Z]{16}\b'), '[REDACTED AWS KEY]'),
+    (re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b'), '[REDACTED AWS KEY]'),
+    (re.compile(r'\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b'), '[REDACTED JWT]'),
+    (re.compile(r'(?i)\b(https?://[^/\s:@]+:)[^@\s/]+(@)'), r'\1[REDACTED]\2'),
     (re.compile(r'\bAIza[0-9A-Za-z_-]{30,}\b'), '[REDACTED API KEY]'),
     (re.compile(r'\bsk-(?:live|test)-[A-Za-z0-9]{12,}\b|\bsk-[A-Za-z0-9_-]{20,}\b'), '[REDACTED API KEY]'),
     (re.compile(r'(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{12,}'), 'Bearer [REDACTED]'),
-    (re.compile(r'''(?im)(\b(?:authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|token|client[_-]?secret|password|passwd|secret(?:[_-]?key)?|private[_-]?key|gh[_-]?token|aws_secret_access_key|cookie|session)\b\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)'''), r'\1[REDACTED]'),
+    (re.compile(r'''(?im)(["']?\b(?:authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|token|client[_-]?secret|password|passwd|secret(?:[_-]?key)?|private[_-]?key|gh[_-]?token|aws_secret_access_key|cookie|session)\b["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)'''), r'\1[REDACTED]'),
 )
 
 def safe_report(value):

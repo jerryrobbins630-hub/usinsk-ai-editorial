@@ -51,6 +51,50 @@ class Tests(unittest.TestCase):
                 status,facts,note=d.execute('OpenClaude')
                 self.assertEqual(status,'EVIDENCE_FOUND')
                 self.assertEqual(facts['report_sha256'],d.sha(b'test report'))
+                self.assertIn('test report',facts['report_text'])
+    def test_opencode_report_redacts(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t); (root/'reports').mkdir()
+            token='ghp_'+'A'*30
+            (root/'reports'/'INT-203.md').write_text('Результат готов.\nGH_TOKEN='+token+'\nИтог: PASS',encoding='utf-8')
+            with patch.object(d.Path,'home',return_value=root), patch.object(d,'ROOT',root):
+                status,facts,note=d.execute('OpenClaude')
+                self.assertEqual(status,'EVIDENCE_FOUND')
+                self.assertIn('Итог: PASS',facts['report_text'])
+                self.assertNotIn(token,facts['report_text'])
+                self.assertGreater(facts['report_redactions'],0)
+    def test_safe_report_redacts_common_secrets(self):
+        token='ghp_'+'B'*30
+        raw='GH_TOKEN='+token+'\napi_key=very-secret-value\ntoken=generic-token-value\nAuthorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789\n{"refresh_token":"json-secret-value"}\nhttps://editor:pass123@localhost:8765/api'
+        safe,count,truncated=d.safe_report(raw)
+        self.assertNotIn(token,safe)
+        self.assertNotIn('very-secret-value',safe)
+        self.assertNotIn('abcdefghijklmnopqrstuvwxyz0123456789',safe)
+        self.assertNotIn('json-secret-value',safe)
+        self.assertNotIn('pass123',safe)
+        self.assertGreaterEqual(count,5)
+        self.assertFalse(truncated)
+    def test_tick_posts_report_text(self):
+        def report(a,issue):
+            return ('EVIDENCE_FOUND',{'report_text':'local report body','report_sha256':'abc'},'report forwarded')
+        d.tick(self.db,self.api,report)
+        msg=self.api.posts[(1,'<!-- int205-local-v2:1:final -->')]
+        self.assertIn('local report body',msg)
+        self.assertNotIn('"report_text"',msg)
+    @patch('dispatcher.request')
+    def test_qwen_task_report_returned(self,r):
+        answer='Ответ Qwen для редактора.'
+        r.side_effect=[
+            {'models':[{'name':'qwen3:8b','size':100}]},
+            {},
+            {'done':True,'response':answer}
+        ]
+        with tempfile.TemporaryDirectory() as t:
+            with patch.object(d,'ROOT',Path(t)):
+                status,facts,note=d.qwen_probe({'number':1,'title':'INT-201 | Qwen: test','body':'test task'})
+        self.assertEqual(status,'PARTIAL')
+        self.assertIn(answer,facts['report_text'])
+        self.assertEqual(facts['response_bytes'],len(answer.encode('utf-8')))
     def test_github_token_host(self):
         with self.assertRaises(d.Blocked):d.request('https://example.com',token='secret')
     def test_model_host(self):

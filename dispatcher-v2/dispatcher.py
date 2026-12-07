@@ -31,7 +31,7 @@ SECRET_PATTERNS = (
     (re.compile(r'\bAIza[0-9A-Za-z_-]{30,}\b'), '[REDACTED API KEY]'),
     (re.compile(r'\bsk-(?:live|test)-[A-Za-z0-9]{12,}\b|\bsk-[A-Za-z0-9_-]{20,}\b'), '[REDACTED API KEY]'),
     (re.compile(r'(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{12,}'), 'Bearer [REDACTED]'),
-    (re.compile(r'''(?im)(\b(?:authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|gh[_-]?token|aws_secret_access_key)\b\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)'''), r'\1[REDACTED]'),
+    (re.compile(r'''(?im)(\b(?:authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|token|client[_-]?secret|password|passwd|secret(?:[_-]?key)?|private[_-]?key|gh[_-]?token|aws_secret_access_key|cookie|session)\b\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)'''), r'\1[REDACTED]'),
 )
 
 def safe_report(value):
